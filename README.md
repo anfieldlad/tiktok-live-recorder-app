@@ -1,18 +1,19 @@
-# TikTok Media Saver
+# Still Here
 
-This project is a self-hosted web app for saving TikTok and Instagram media from a browser UI.
+Still Here is a self-hosted web app for saving TikTok and Instagram media from a browser UI.
+There is a companion Android app of the same name in a separate repository.
 
-It ships as two **sister apps** in one repository and one process:
+The web app has three pages:
 
-- a **TikTok saver** with `Record live`, `Auto-record`, and `Save post` pages
-- an **Instagram saver** with a `Save Instagram` page, mounted at `/instagram`
+- `Record live` — record a TikTok Live now (TikTok only)
+- `Auto-record` — watch an account and record when it goes live (TikTok only)
+- `Save post` — paste a TikTok or Instagram link; the platform is picked from the URL
 
-The two share the same layout, styles, and backend infrastructure but have their
-own branding, accent theme, and session/cookie flow. A switcher button in the top
-bar (showing the other app's logo) hops between them.
+TikTok and Instagram each keep their own session, managed from the `Sessions`
+drawer in the top bar.
 
 It includes:
-- the two sister-app UIs described above
+- the web UI described above
 - a FastAPI backend
 - local job tracking, watch tracking, TikTok post downloads, Instagram downloads, and file downloads
 - lightweight diagnostics for health and runtime status
@@ -48,15 +49,13 @@ This app is split into two layers:
 This repository is the application layer.
 The Michele0303 project is the recorder engine that handles TikTok live access and stream capture.
 
-### Sister apps
+### Instagram module
 
-The Instagram saver is a self-contained module under `app/instagram/` (its own
-router, services, templates, and session/cookie flow) mounted into the **same**
-FastAPI process under the `/instagram` path prefix. It reuses the shared config,
-base layout, CSS, file serving, and deployment — no second process. The TikTok
-feature is untouched. Which "app" renders is driven by a `platform` value
-(`tiktok` | `instagram`) passed into the templates, which selects the brand, nav,
-accent theme, session panel, and switcher target.
+Instagram support is a self-contained module under `app/instagram/` (its own
+routers, services, and session/cookie flow) mounted into the **same** FastAPI
+process under the `/instagram` API prefix. It reuses the shared config, base
+layout, CSS, file serving, and deployment — no second process. The old
+`/instagram` page now redirects to `Save post`, which handles both platforms.
 
 Download engines:
 
@@ -72,7 +71,7 @@ they are downloaded.
 ```text
 app/
   api/                # TikTok routers (auth, downloads, recordings)
-  instagram/          # Instagram sister app
+  instagram/          # Instagram module
     api/              # /instagram/downloads, /instagram/auth routers
     services/         # download, cookie, browser-login services
   models/
@@ -87,13 +86,13 @@ vendor/
 
 Frontend files are split for reuse and easier maintenance:
 
-- shared layout in `app/templates/base.html` (per-app brand, nav, theme, and switcher driven by `platform`)
-- shared CSS in `app/static/css/app.css` (Instagram accent theme via `body[data-app="instagram"]`)
+- shared layout in `app/templates/base.html` (Still Here masthead, nav, and `Sessions` drawer)
+- shared CSS in `app/static/css/app.css`
 - shared browser helpers in `app/static/js/app-common.js`
 - TikTok session UI in `app/templates/_session_panel.html` + `app/static/js/session-panel.js`
 - Instagram session UI in `app/templates/_ig_session_panel.html` + `app/static/js/ig-session-panel.js`
-- TikTok page logic in `record-page.js`, `watch-page.js`, and `download-page.js`
-- Instagram page logic in `app/static/js/instagram-download-page.js` and template `app/templates/instagram_download.html`
+- live page logic in `record-page.js` and `watch-page.js`
+- `Save post` page (TikTok and Instagram) in `app/templates/download.html` + `app/static/js/save-page.js`
 
 ## Prerequisites
 
@@ -211,40 +210,37 @@ vendor/tiktok-live-recorder
 
 ### Record a live
 
-1. Enter a TikTok username or live URL.
-2. Click `Record`.
+1. On `Record live`, enter a TikTok username or live URL.
+2. Click `Begin capture`.
 3. If the account is live and accessible, a job will be created.
 4. If the account is offline, invalid, or private, the UI will show a clear message.
-5. If the account is offline, the UI can send you directly to `Watch Mode`.
+5. If the account is offline, the UI can send you directly to `Auto-record`.
 
 ### Watch for a live
 
-1. Open the `Watch Mode` page.
+1. Open the `Auto-record` page.
 2. Enter a TikTok username or live URL.
-3. Click `Watch and auto-record`.
+3. Click `Place the order`.
 4. The app will keep checking the account.
 5. When the live becomes available, recording will start automatically.
 
 ### Download a public post
 
-1. Open the `Download Post` page.
+1. Open the `Save post` page.
 2. Paste a public TikTok video or picture post URL.
-3. Click `Download`.
+3. Click `Save post`.
 4. When the download finishes, use the generated file links to save the media from the browser.
 
 ### Download Instagram media
 
-1. Open the **Instagram saver** — click the `Instagram saver` switcher button in the
-   top bar (it carries the Instagram logo), or go to `/instagram` directly.
+1. Open the `Save post` page (`/instagram` redirects there too).
 2. Paste an Instagram post, reel, carousel, story, or highlight URL.
-3. Click `Download`.
+3. Click `Save post`.
 4. When the download finishes, use the generated file links to save the media from the browser.
-
-To return to the TikTok saver, use the `TikTok saver` switcher button in the top bar.
 
 Instagram aggressively rate-limits and login-walls content. Stories, highlights,
 and most posts require a saved Instagram session — use the Instagram session
-drawer (the session chip on the Instagram saver) to sign in, the same way as the
+drawer (the `Sessions` button in the top bar) to sign in, the same way as the
 TikTok session flow. The Instagram session is stored separately from the TikTok one.
 
 Instagram downloads are powered by `gallery-dl` (best for posts, carousels,
@@ -256,9 +252,9 @@ Like a finished TikTok recording, Instagram files are removed from the server
 after you download them: each file is deleted once saved, and the whole download
 folder is wiped when all of its media has been downloaded.
 
-> When deployed under a subpath (e.g. `ROOT_PATH=/tiktok`), the Instagram saver
-> lives at `/tiktok/instagram`, not `/instagram`. The in-app switcher links there
-> correctly. Long downloads (large carousels) can exceed nginx's default 60s
+> When deployed under a subpath (e.g. `ROOT_PATH=/stillhere`), every route moves
+> with it: `Save post` lives at `/stillhere/download` and the Instagram API at
+> `/stillhere/instagram/...`. Long downloads (large carousels) can exceed nginx's default 60s
 > `proxy_read_timeout`; raise it on the `location` block if needed.
 
 ### Sign in for private or restricted lives
@@ -566,7 +562,7 @@ Use:
 
 ```ini
 [Unit]
-Description=TikTok Media Saver UI and Backend
+Description=Still Here UI and Backend
 After=network.target
 
 [Service]
@@ -634,11 +630,12 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-If you serve the app under a subpath such as `/tiktok`, set `ROOT_PATH=/tiktok` in `.env` and use a matching Nginx location:
+If you serve the app under a subpath such as `/stillhere`, set `ROOT_PATH=/stillhere` in `.env` and use a matching Nginx location.
+Note `proxy_pass` has **no** trailing slash: FastAPI routes on the full path including the prefix, so nginx must pass it through unchanged.
 
 ```nginx
-location /tiktok/ {
-    proxy_pass http://127.0.0.1:8000/;
+location /stillhere/ {
+    proxy_pass http://127.0.0.1:8000;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -650,9 +647,9 @@ location /tiktok/ {
 Then verify:
 
 ```bash
-curl https://your-domain.com/tiktok/health
-curl https://your-domain.com/tiktok/health/details
-curl https://your-domain.com/tiktok/favicon.svg
+curl https://your-domain.com/stillhere/health
+curl https://your-domain.com/stillhere/health/details
+curl https://your-domain.com/stillhere/favicon.svg
 ```
 
 ### 11. Optional: add HTTPS
